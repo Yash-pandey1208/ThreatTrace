@@ -4,10 +4,12 @@ import pandas as pd
 
 from src.explainability import shap_explainer
 
+from src.dashboard.components.alert_banner import render_alert_banner
 from src.dashboard.components.shap_chart import (
     render_local_shap_chart,
     render_global_shap_chart
 )
+from src.dashboard.theme import ui
 
 
 # =====================================================
@@ -162,6 +164,29 @@ def calculate_global_explanation(model, sample, features):
 # PLAIN-LANGUAGE LOCAL EXPLANATION
 # =====================================================
 
+def _signal_list(title, css_class, symbol, items, empty_message):
+    """HTML list of features and their SHAP contributions."""
+
+    if items.empty:
+        body = f'<div class="none">{ui.esc(empty_message)}</div>'
+
+    else:
+        rows = "".join(
+            f"<li><b>{ui.esc(item['Feature'])}</b>"
+            f"<code>{item['SHAP value']:+.4f}</code></li>"
+            for _, item in items.iterrows()
+        )
+
+        body = f"<ul>{rows}</ul>"
+
+    return (
+        f'<div class="tt-signal {css_class}">'
+        f'<div class="hd"><span>{ui.esc(title)}</span><span aria-hidden="true">{symbol}</span></div>'
+        f"{body}"
+        "</div>"
+    )
+
+
 def create_directional_summary(explanation, predicted_status):
     """
     Explain whether individual feature contributions
@@ -180,7 +205,7 @@ def create_directional_summary(explanation, predicted_status):
         explanation["SHAP value"] < 0
     ].head(3)
 
-    st.subheader("What influenced this prediction?")
+    ui.subheading("What influenced this prediction?")
 
     st.write(
         f"The binary model classified this traffic record as "
@@ -190,39 +215,77 @@ def create_directional_summary(explanation, predicted_status):
     col1, col2 = st.columns(2)
 
     with col1:
-        st.markdown("**Features pushing towards ATTACK**")
-
-        if attack_features.empty:
-            st.success(
+        ui.markup(
+            _signal_list(
+                "Features pushing towards ATTACK",
+                "up",
+                "▲",
+                attack_features,
                 "No positive SHAP contributions were found "
-                "among the displayed features."
+                "among the displayed features.",
             )
-        else:
-            for _, item in attack_features.iterrows():
-                st.write(
-                    f"**{item['Feature']}** "
-                    f"({item['SHAP value']:+.4f})"
-                )
+        )
 
     with col2:
-        st.markdown("**Features pushing away from ATTACK**")
-
-        if benign_features.empty:
-            st.info(
+        ui.markup(
+            _signal_list(
+                "Features pushing away from ATTACK",
+                "down",
+                "▼",
+                benign_features,
                 "No negative SHAP contributions were found "
-                "among the displayed features."
+                "among the displayed features.",
             )
-        else:
-            for _, item in benign_features.iterrows():
-                st.write(
-                    f"**{item['Feature']}** "
-                    f"({item['SHAP value']:+.4f})"
-                )
+        )
 
     st.caption(
         "Positive SHAP values push the binary model's ATTACK-class "
         "output higher. Negative values push it lower. These values "
         "describe model influence, not proof of malicious activity."
+    )
+
+
+def _render_verdict(threat_status, attack_type, probability):
+    """Large status / attack type / probability readout for one record."""
+
+    is_benign = threat_status.strip().lower() in ["benign", "normal", "0"]
+
+    status_class = "benign" if is_benign else "attack"
+
+    meter = ""
+    probability_text = "N/A"
+
+    if probability is not None:
+
+        try:
+            value = float(probability)
+
+            if 0 <= value <= 1:
+                value *= 100
+
+            probability_text = f"{value:.2f}%"
+
+            width = max(0.0, min(value, 100.0))
+
+            hot = "" if is_benign else " hot"
+
+            meter = (
+                f'<div class="tt-meter{hot}" role="img" '
+                f'aria-label="Attack probability {probability_text}">'
+                f'<i style="width:{width:.2f}%"></i></div>'
+            )
+
+        except (ValueError, TypeError):
+            probability_text = "N/A"
+
+    ui.markup(
+        f"""
+        <div class="tt-verdict">
+        <div class="{status_class}"><span class="lbl">Threat Status</span><span class="big">{ui.esc(threat_status)}</span></div>
+        <div><span class="lbl">Predicted Attack Type</span><span class="big" style="font-size:clamp(1.5rem,2.6vw,2.4rem)">{ui.esc(attack_type)}</span></div>
+        <div><span class="lbl">Attack Probability</span><div><span class="big">{ui.esc(probability_text)}</span>{meter}</div></div>
+        </div>
+        """
     )
 
 
@@ -232,11 +295,12 @@ def create_directional_summary(explanation, predicted_status):
 
 def render_explanation(models=None, result=None):
 
-    st.title("Explainable AI - SHAP Analysis")
-
-    st.write(
+    ui.page_header(
+        "03",
+        "Explainability",
+        "Explainable AI \u2014 <em>SHAP</em> analysis",
         "Understand why ThreatTrace classified a network flow "
-        "as benign or malicious."
+        "as benign or malicious.",
     )
 
     # -------------------------------------------------
@@ -245,10 +309,19 @@ def render_explanation(models=None, result=None):
 
     if result is None or result.empty:
 
-        st.info(
+        ui.empty_state(
             "No analysis results are available. "
-            "Go to Analyze Traffic and upload a CSV file first."
+            "Go to Analyze Traffic and upload a CSV file first.",
+            symbol="?",
         )
+
+        ui.go_button(
+            "Go to Analyze Traffic",
+            "Analyze Traffic",
+            key="explain_go_analyze",
+            primary=True,
+        )
+
         return
 
     if models is None or "binary" not in models:
@@ -307,8 +380,7 @@ def render_explanation(models=None, result=None):
     # SECTION 1: SELECT TRAFFIC RECORD
     # -------------------------------------------------
 
-    st.divider()
-    st.subheader("1. Individual Prediction Explanation")
+    ui.section_head("01", "Individual Prediction Explanation")
 
     selected_row = st.selectbox(
         "Select a traffic record",
@@ -327,52 +399,20 @@ def render_explanation(models=None, result=None):
         selected_data.get("Attack Type", "Unknown")
     )
 
-    col1, col2, col3 = st.columns(3)
+    probability = selected_data.get(
+        "Attack Probability",
+        None
+    )
 
-    with col1:
-        st.metric(
-            "Threat Status",
-            threat_status
-        )
+    render_alert_banner(threat_status)
 
-    with col2:
-        st.metric(
-            "Predicted Attack Type",
-            attack_type
-        )
-
-    with col3:
-        probability = selected_data.get(
-            "Attack Probability",
-            None
-        )
-
-        if probability is not None:
-
-            try:
-                probability = float(probability)
-
-                if 0 <= probability <= 1:
-                    probability *= 100
-
-                st.metric(
-                    "Attack Probability",
-                    f"{probability:.2f}%"
-                )
-
-            except (ValueError, TypeError):
-                st.metric("Attack Probability", "N/A")
-
-        else:
-            st.metric("Attack Probability", "N/A")
+    _render_verdict(threat_status, attack_type, probability)
 
     # -------------------------------------------------
     # SECTION 2: LOCAL SHAP EXPLANATION
     # -------------------------------------------------
 
-    st.divider()
-
-    st.subheader("2. Local SHAP Explanation")
+    ui.section_head("02", "Local SHAP Explanation")
 
     st.write(
         "This explanation shows how individual network features "
@@ -404,7 +444,7 @@ def render_explanation(models=None, result=None):
             )
 
             # SHAP feature contribution chart.
-            st.markdown("### Feature Contribution Chart")
+            ui.subheading("Feature Contribution Chart")
 
             render_local_shap_chart(
                 explanation,
@@ -412,7 +452,7 @@ def render_explanation(models=None, result=None):
             )
 
             # Detailed numerical explanation.
-            st.markdown("### Detailed SHAP Values")
+            ui.subheading("Detailed SHAP Values")
 
             detailed_table = explanation.copy()
 
@@ -450,8 +490,8 @@ def render_explanation(models=None, result=None):
 
                 st.dataframe(
                     detailed_table[display_columns],
-                    use_container_width=True,
-                    hide_index=True
+                    hide_index=True,
+                    **ui.stretch(),
                 )
 
     except Exception as error:
@@ -464,9 +504,7 @@ def render_explanation(models=None, result=None):
     # SECTION 3: GLOBAL SHAP IMPORTANCE
     # -------------------------------------------------
 
-    st.divider()
-
-    st.subheader("3. Global Feature Importance")
+    ui.section_head("03", "Global Feature Importance")
 
     st.write(
         "Global SHAP identifies the network features that have "
@@ -527,7 +565,7 @@ def render_explanation(models=None, result=None):
 
     if importance is not None:
 
-        st.markdown("### Top 15 Important Network Features")
+        ui.subheading("Top 15 Important Network Features")
 
         render_global_shap_chart(
             importance,
@@ -538,15 +576,13 @@ def render_explanation(models=None, result=None):
 
             st.dataframe(
                 importance,
-                use_container_width=True,
-                hide_index=True
+                hide_index=True,
+                **ui.stretch(),
             )
 
     # -------------------------------------------------
     # EXPLANATION NOTE
     # -------------------------------------------------
-
-    st.divider()
 
     st.caption(
         "ThreatTrace uses SHAP to explain its binary XGBoost model. "

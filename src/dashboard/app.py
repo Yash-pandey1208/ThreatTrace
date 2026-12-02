@@ -1,4 +1,3 @@
-
 """Main Streamlit entry point for ThreatTrace-129."""
 
 import sys
@@ -22,21 +21,35 @@ if str(PROJECT_ROOT) not in sys.path:
 # =====================================================
 
 from src.dashboard.model_service import load_models
+from src.dashboard.theme import FAVICON_PATH, inject_theme, ui
 
 from src.dashboard.views.home import render_home
 from src.dashboard.views.results import render_results
 from src.dashboard.views.explanation import render_explanation
+from src.dashboard.views.model_info import render_model_info
 
 
 # =====================================================
 # 3. STREAMLIT CONFIGURATION
 # =====================================================
 
+def _page_icon():
+    """Use the ThreatTrace mark as favicon, falling back to an emoji."""
+
+    try:
+        from PIL import Image
+
+        return Image.open(FAVICON_PATH)
+
+    except Exception:
+        return "🛡️"
+
+
 st.set_page_config(
     page_title="ThreatTrace | Network Threat Intelligence",
-    page_icon="🛡️",
+    page_icon=_page_icon(),
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 
@@ -44,32 +57,7 @@ st.set_page_config(
 # 4. DASHBOARD STYLING
 # =====================================================
 
-st.markdown(
-    """
-    <style>
-        .stApp {
-            background-color: #0b1220;
-        }
-
-        [data-testid="stSidebar"] {
-            background-color: #111b2e;
-        }
-
-        .block-container {
-            padding-top: 1.5rem;
-            padding-bottom: 2rem;
-        }
-
-        div[data-testid="stMetric"] {
-            background-color: #142238;
-            border: 1px solid #263b57;
-            padding: 14px;
-            border-radius: 12px;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True
-)
+inject_theme()
 
 
 # =====================================================
@@ -100,6 +88,8 @@ try:
 
 except Exception as error:
 
+    ui.render_brand_only()
+
     st.error(
         f"Unable to load trained models: {error}"
     )
@@ -121,62 +111,28 @@ except Exception as error:
 
 
 # =====================================================
-# 7. DASHBOARD HEADER
+# 7. TOP NAVIGATION
 # =====================================================
 
-st.title("🛡️ ThreatTrace-129")
+PAGES = [
+    "Analyze Traffic",
+    "Overview",
+    "Explainability",
+    "Model Information"
+]
 
-st.caption(
-    "Autonomous Network Intrusion Forensics "
-    "& Real-Time Threat Classification"
-)
-
-
-# =====================================================
-# 8. SIDEBAR NAVIGATION
-# =====================================================
-
-with st.sidebar:
-
-    st.title("ThreatTrace")
-
-    st.caption("Network Threat Intelligence System")
-
-    st.divider()
-
-    page = st.radio(
-        "Dashboard Navigation",
-        [
-            "Analyze Traffic",
-            "Overview",
-            "Explainability",
-            "Model Information"
-        ],
-        index=0,
-        label_visibility="collapsed",
-        key="dashboard_navigation"
-    )
-
-    st.divider()
-
-    st.success("Binary Model Loaded")
-
-    st.success("Multiclass Model Loaded")
-
-    st.divider()
-
-    st.caption("ThreatTrace-129 | Academic Project")
+page = ui.render_topbar(models, PAGES)
 
 
 # =====================================================
-# 9. GET ANALYSIS RESULTS
+# 8. GET ANALYSIS RESULTS
 # =====================================================
 
 result = st.session_state.get("analysis_result")
 
 
 # =====================================================
-# 10. PAGE 1: ANALYZE TRAFFIC
+# 9. PAGES
 # =====================================================
 
 if page == "Analyze Traffic":
@@ -185,22 +141,12 @@ if page == "Analyze Traffic":
         models=models
     )
 
-
-# =====================================================
-# 11. PAGE 2: OVERVIEW
-# =====================================================
-
 elif page == "Overview":
 
     render_home(
         models=models,
         result=result
     )
-
-
-# =====================================================
-# 12. PAGE 3: EXPLAINABILITY
-# =====================================================
 
 elif page == "Explainability":
 
@@ -209,118 +155,13 @@ elif page == "Explainability":
         result=result
     )
 
-
-# =====================================================
-# 13. PAGE 4: MODEL INFORMATION
-# =====================================================
-
 elif page == "Model Information":
 
-    st.title("Trained Model Information")
-
-    # -----------------------------------------------
-    # Binary model
-    # -----------------------------------------------
-
-    binary_metadata = models["binary"]["metadata"]
-
-    multiclass_metadata = models["multiclass"]["metadata"]
-
-    st.subheader("Binary XGBoost Model")
-
-    st.write(
-        "Purpose: Classify network traffic as BENIGN or ATTACK."
-    )
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Test Accuracy",
-        f"{binary_metadata.get('test_accuracy', 0) * 100:.2f}%"
-    )
-
-    col2.metric(
-        "Test Precision",
-        f"{binary_metadata.get('test_precision', 0) * 100:.2f}%"
-    )
-
-    col3.metric(
-        "Test Recall",
-        f"{binary_metadata.get('test_recall', 0) * 100:.2f}%"
-    )
-
-    with st.expander("View Binary Model Metadata"):
-
-        st.json(binary_metadata)
-
-    st.divider()
-
-    # -----------------------------------------------
-    # Multiclass model
-    # -----------------------------------------------
-
-    st.subheader("Multiclass XGBoost Model")
-
-    st.write(
-        "Purpose: Identify the predicted category of an attack."
-    )
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Test Accuracy",
-        f"{multiclass_metadata.get('test_accuracy', 0) * 100:.2f}%"
-    )
-
-    col2.metric(
-        "Number of Classes",
-        multiclass_metadata.get("number_of_classes", "N/A")
-    )
-
-    col3.metric(
-        "Input Features",
-        len(models["multiclass"]["features"])
-    )
-
-    with st.expander("View Multiclass Model Metadata"):
-
-        st.json(multiclass_metadata)
-
-    st.divider()
-
-    # -----------------------------------------------
-    # Model features
-    # -----------------------------------------------
-
-    st.subheader("Model Input Features")
-
-    st.write(
-        f"Both models use "
-        f"{len(models['binary']['features'])} "
-        "engineered network traffic features."
-    )
-
-    with st.expander("Show all model input features"):
-
-        st.code(
-            "\n".join(models["binary"]["features"]),
-            language="text"
-        )
-
-    st.warning(
-        "The displayed accuracy and evaluation metrics are "
-        "saved model evaluation results. They are not "
-        "measurements from the currently uploaded CSV."
-    )
+    render_model_info(models)
 
 
 # =====================================================
-# 14. DASHBOARD FOOTER
+# 10. FOOTER
 # =====================================================
 
-st.divider()
-
-st.caption(
-    "ThreatTrace-129 | Network Intrusion Detection "
-    "| XGBoost | Explainable AI with SHAP"
-)
+ui.render_footer(models)

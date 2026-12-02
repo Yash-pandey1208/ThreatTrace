@@ -1,7 +1,13 @@
-
 import streamlit as st
 import pandas as pd
+import numpy as np
 import plotly.express as px
+
+from src.dashboard.theme import tokens, ui
+
+
+TOWARDS = "Towards ATTACK"
+AWAY = "Away from ATTACK"
 
 
 def render_local_shap_chart(explanation, max_features=10):
@@ -30,22 +36,48 @@ def render_local_shap_chart(explanation, max_features=10):
         max_features, "Absolute impact"
     ).sort_values("SHAP value", ascending=True)
 
+    # Direction makes the sign readable at a glance and matches the
+    # "Direction" column of the detailed table.
+    chart_data["Direction"] = np.where(
+        chart_data["SHAP value"] >= 0, TOWARDS, AWAY
+    )
+
+    hover = ["Value"] if "Value" in chart_data.columns else None
+
     fig = px.bar(
         chart_data,
         x="SHAP value",
         y="Feature",
         orientation="h",
         title="Feature Contributions for This Prediction",
-        color="SHAP value",
-        color_continuous_midpoint=0
+        color="Direction",
+        color_discrete_map={TOWARDS: tokens.CORAL, AWAY: tokens.COBALT},
+        category_orders={"Direction": [TOWARDS, AWAY]},
+        hover_data=hover,
     )
+
+    fig.update_traces(marker=dict(line=dict(color=tokens.INK, width=2)))
+
+    fig.add_vline(x=0, line_color=tokens.INK, line_width=2)
 
     fig.update_layout(
         xaxis_title="SHAP value",
-        yaxis_title="Network feature"
+        yaxis_title="Network feature",
+        bargap=0.3,
+        legend=dict(
+            orientation="h",
+            y=1.02,
+            x=1,
+            xanchor="right",
+            yanchor="bottom",
+            title_text="",
+        ),
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(
+        tokens.style_figure(fig, height=max(380, 38 * len(chart_data) + 150)),
+        **ui.stretch(),
+    )
 
 
 def render_global_shap_chart(importance, max_features=15):
@@ -81,9 +113,17 @@ def render_global_shap_chart(importance, max_features=15):
         title="Global Network Feature Importance"
     )
 
-    fig.update_layout(
-        xaxis_title="Mean absolute SHAP value",
-        yaxis_title="Network feature"
+    fig.update_traces(
+        marker=dict(color=tokens.VIOLET, line=dict(color=tokens.INK, width=2))
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    fig.update_layout(
+        xaxis_title="Mean absolute SHAP value",
+        yaxis_title="Network feature",
+        bargap=0.3,
+    )
+
+    st.plotly_chart(
+        tokens.style_figure(fig, height=max(400, 34 * len(chart_data) + 150)),
+        **ui.stretch(),
+    )

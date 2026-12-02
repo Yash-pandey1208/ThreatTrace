@@ -1,5 +1,6 @@
-
 import streamlit as st
+
+from src.dashboard.theme import ui
 
 
 def render_alert_banner(
@@ -18,18 +19,26 @@ def render_alert_banner(
 
     status = str(threat_status).strip().lower()
 
+    details = []
+
     if status in ["benign", "normal", "0"]:
-        st.success(
-            "BENIGN TRAFFIC: No malicious activity detected."
-        )
+        tone = "good"
+        symbol = "✓"
+        role = "status"
+        headline = "BENIGN TRAFFIC"
+        message = "No malicious activity detected."
 
     else:
-        st.error(
-            "SECURITY ALERT: Suspicious network activity detected!"
-        )
+        tone = "bad"
+        symbol = "!"
+        role = "alert"
+        headline = "SECURITY ALERT"
+        message = "Suspicious network activity detected!"
 
         if attack_type is not None:
-            st.write(f"**Predicted Attack Type:** {attack_type}")
+            details.append(
+                f"<b>Predicted Attack Type:</b> {ui.esc(attack_type)}"
+            )
 
     if confidence is not None:
         try:
@@ -40,9 +49,25 @@ def render_alert_banner(
             if 0 <= confidence_value <= 1:
                 confidence_value *= 100
 
-            st.caption(
+            details.append(
                 f"Classification Confidence: {confidence_value:.2f}%"
             )
 
         except (ValueError, TypeError):
-            st.caption(f"Classification Confidence: {confidence}")
+            details.append(
+                f"Classification Confidence: {ui.esc(confidence)}"
+            )
+
+    detail_html = "".join(f"<div>{line}</div>" for line in details)
+
+    ui.markup(
+        f"""
+        <div class="tt-banner {tone}" role="{role}">
+        <div class="ic" aria-hidden="true">{symbol}</div>
+        <div class="tx">
+        <div class="hd">{headline}: {ui.esc(message)}</div>
+        <div class="bd">{detail_html}</div>
+        </div>
+        </div>
+        """
+    )
