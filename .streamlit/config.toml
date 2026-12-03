@@ -1,0 +1,14 @@
+# ThreatTrace dashboard theme.
+# Run from the project root so Streamlit finds this file:
+#   streamlit run src/dashboard/app.py
+
+[theme]
+base = "light"
+primaryColor = "#5B2EF2"
+backgroundColor = "#ECE7DB"
+secondaryBackgroundColor = "#F7F3EA"
+textColor = "#16133F"
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
