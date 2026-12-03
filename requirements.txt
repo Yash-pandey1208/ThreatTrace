@@ -12,7 +12,7 @@ matplotlib
 seaborn
 
 # 3. Machine Learning and Data Preprocessing
-scikit-learn
+scikit-learn==1.9.1
 
 # 4. Attack Classification Model
 xgboost
@@ -32,3 +32,16 @@ ipykernel
 
 # 9. Testing
 pytest
+
+# ==========================================
+# 10. Backend API Development
+# ==========================================
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+python-dotenv
+# 11. Dashboard and API Communication
+streamlit
+plotly
+requests

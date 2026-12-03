@@ -16,3 +16,5 @@ data/raw/
 
 # Processed and merged datasets
 data/processed/*.csv
+# Compatibility virtual environment
+.venv_compat/
