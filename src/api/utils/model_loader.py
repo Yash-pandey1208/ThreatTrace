@@ -1,4 +1,5 @@
 
+from functools import lru_cache
 from pathlib import Path
 import json
 import joblib
@@ -12,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MULTICLASS_DIR = PROJECT_ROOT / "models" / "xgboost"
 BINARY_DIR = PROJECT_ROOT / "models" / "XGBoost_Binary"
 
-
+@lru_cache(maxsize=1)
 def load_models():
     """
     Load both trained XGBoost models, feature mappings
