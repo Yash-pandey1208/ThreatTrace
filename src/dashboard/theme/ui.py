@@ -64,7 +64,7 @@ def prediction_column_config() -> dict:
 
     config = {}
 
-    for name in ("Attack Probability", "Classification Confidence"):
+    for name in ("Attack Probability", "Normal Traffic"):
         config[name] = st.column_config.ProgressColumn(
             name,
             min_value=0.0,
@@ -122,9 +122,9 @@ _LOGO = (
 
 def brand() -> str:
     return (
-        '<div class="tt-brand" role="img" aria-label="ThreatTrace 129">'
+        '<div class="tt-brand" role="img" aria-label="ThreatTrace">'
         f"{_LOGO}"
-        '<span class="wm">ThreatTrace<span class="tag">129</span></span>'
+        '<span class="wm">ThreatTrace</span>'
         "</div>"
     )
 
@@ -140,12 +140,12 @@ def render_topbar(models: dict, pages: Sequence[str]) -> str:
     """Draw the sticky navigation bar and return the selected page."""
 
     with st.container(key="topbar"):
-        left, middle, right = st.columns([1.2, 2.7, 1.2])
+        left, nav = st.columns([1.2, 3.8])
 
         with left:
             markup(brand())
 
-        with middle:
+        with nav:
             page = st.radio(
                 "Dashboard Navigation",
                 list(pages),
@@ -153,16 +153,6 @@ def render_topbar(models: dict, pages: Sequence[str]) -> str:
                 horizontal=True,
                 label_visibility="collapsed",
                 key=NAV_KEY,
-            )
-
-        with right:
-            ready = bool(models) and "binary" in models and "multiclass" in models
-            state = "loaded" if ready else "unavailable"
-            markup(
-                f'<div class="tt-status" role="status" aria-label="Binary and multiclass models {state}">'
-                f'<span class="tt-chip" title="Binary model {state}"><i class="dot"></i>Binary</span>'
-                f'<span class="tt-chip" title="Multiclass model {state}"><i class="dot"></i>Multiclass</span>'
-                "</div>"
             )
 
     return page

@@ -164,6 +164,110 @@ def calculate_global_explanation(model, sample, features):
 # PLAIN-LANGUAGE LOCAL EXPLANATION
 # =====================================================
 
+def _is_attack_status(threat_status) -> bool:
+    return str(threat_status).strip().lower() not in ("benign", "normal", "0")
+
+
+def _format_feature_value(value) -> str:
+    if value is None or pd.isna(value):
+        return "N/A"
+
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+    if num == 0:
+        return "0"
+    if abs(num - round(num)) < 1e-9 and abs(num) < 1e12:
+        return f"{int(round(num)):,}"
+    if abs(num) >= 100:
+        return f"{num:,.2f}"
+    if abs(num) >= 1:
+        return f"{num:.3f}"
+    return f"{num:.4g}"
+
+
+def _join_names(names: list[str]) -> str:
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return f"{', '.join(names[:-1])}, and {names[-1]}"
+
+
+def render_takeaway_box(
+    explanation: pd.DataFrame,
+    threat_status: str,
+    attack_type: str | None = None,
+    probability=None,
+) -> None:
+    """Render a plain-English takeaway summarizing the top 3 SHAP features."""
+
+    top_features = explanation.head(3)
+    if top_features.empty:
+        return
+
+    is_attack = _is_attack_status(threat_status)
+    tone_class = "attack" if is_attack else "normal"
+    prob_text = ui.percent(probability) if probability is not None else "N/A"
+
+    feature_names = [f"<b>{ui.esc(row['Feature'])}</b>" for _, row in top_features.iterrows()]
+    joined_features = _join_names(feature_names)
+
+    if is_attack:
+        attack_clean = str(attack_type or "").strip()
+        if attack_clean and attack_clean.lower() not in ("unknown", "normal", "benign"):
+            verdict_lead = (
+                f"This record was flagged as <b>ATTACK</b> ({ui.esc(attack_clean)}) "
+                f"with an attack probability of <b>{ui.esc(prob_text)}</b>."
+            )
+        else:
+            verdict_lead = (
+                f"This record was flagged as <b>ATTACK</b> "
+                f"with an attack probability of <b>{ui.esc(prob_text)}</b>."
+            )
+    else:
+        verdict_lead = (
+            f"This record was classified as <b>Normal</b> "
+            f"with an attack probability of <b>{ui.esc(prob_text)}</b>."
+        )
+
+    lead_html = (
+        f"{verdict_lead} The prediction was primarily driven by "
+        f"{joined_features}."
+    )
+
+    bullets = []
+    for _, item in top_features.iterrows():
+        feat = ui.esc(item["Feature"])
+        val_text = ui.esc(_format_feature_value(item.get("Value")))
+        shap_val = float(item["SHAP value"])
+        if shap_val > 0:
+            direction = "pushed the model toward ATTACK"
+        elif shap_val < 0:
+            direction = "pushed the model toward Normal (away from ATTACK)"
+        else:
+            direction = "had a neutral effect on the prediction"
+
+        bullets.append(
+            f"<li><b>{feat}</b> (value: <code>{val_text}</code>) "
+            f"{direction} (<code>SHAP {shap_val:+.4f}</code>).</li>"
+        )
+
+    ui.markup(
+        f"""
+        <div class="tt-takeaway {tone_class}" role="region" aria-label="Plain-English SHAP takeaway">
+        <div class="hd">Plain-English Takeaway · Top {len(top_features)} SHAP Drivers</div>
+        <p class="lead">{lead_html}</p>
+        <ul>{"".join(bullets)}</ul>
+        </div>
+        """
+    )
+
+
 def _signal_list(title, css_class, symbol, items, empty_message):
     """HTML list of features and their SHAP contributions."""
 
@@ -300,7 +404,7 @@ def render_explanation(models=None, result=None):
         "Explainability",
         "Explainable AI \u2014 <em>SHAP</em> analysis",
         "Understand why ThreatTrace classified a network flow "
-        "as benign or malicious.",
+        "as normal or malicious.",
     )
 
     # -------------------------------------------------
@@ -382,10 +486,43 @@ def render_explanation(models=None, result=None):
 
     ui.section_head("01", "Individual Prediction Explanation")
 
+    all_indices = list(range(len(result)))
+    if "Threat Status" in result.columns:
+        attack_indices = [
+            idx for idx, status in enumerate(result["Threat Status"])
+            if _is_attack_status(status)
+        ]
+    else:
+        attack_indices = []
+
+    available_indices = all_indices
+    if attack_indices:
+        attack_only = st.toggle(
+            f"Show ATTACK records only ({len(attack_indices):,} of {len(result):,})",
+            value=False,
+            key="shap_attack_only",
+        )
+        if attack_only:
+            available_indices = attack_indices
+
+    if (
+        "shap_selected_row" in st.session_state
+        and st.session_state["shap_selected_row"] not in available_indices
+    ):
+        st.session_state["shap_selected_row"] = available_indices[0]
+
+    def _format_record(index: int) -> str:
+        row = result.iloc[index]
+        status = row.get("Threat Status")
+        attack = row.get("Attack Type")
+        if status is not None and attack is not None:
+            return f"Traffic Record {index + 1} — {status} ({attack})"
+        return f"Traffic Record {index + 1}"
+
     selected_row = st.selectbox(
         "Select a traffic record",
-        options=list(range(len(result))),
-        format_func=lambda index: f"Traffic Record {index + 1}",
+        options=available_indices,
+        format_func=_format_record,
         key="shap_selected_row"
     )
 
@@ -436,6 +573,14 @@ def render_explanation(models=None, result=None):
             st.warning("No SHAP values were returned.")
 
         else:
+
+            # Plain-English takeaway summarizing top 3 SHAP drivers.
+            render_takeaway_box(
+                explanation,
+                threat_status,
+                attack_type=attack_type,
+                probability=probability,
+            )
 
             # Plain-language directional explanation.
             create_directional_summary(

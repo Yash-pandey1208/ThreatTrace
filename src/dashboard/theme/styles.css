@@ -703,6 +703,102 @@ footer:not(.tt-footer) { display: none !important; }
 .tt-signal li code { font-size: 0.82rem; white-space: nowrap; background: transparent; color: var(--ink); }
 .tt-signal .none { padding: 0.9rem; color: var(--ink-2); font-size: 0.92rem; }
 
+/* Automated insights (Overview) */
+.tt-insights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0.4rem 0 1.4rem;
+}
+.tt-insight {
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+  display: flex;
+  flex-direction: column;
+}
+.tt-insight .hd {
+  font-family: var(--f-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0.55rem 0.9rem;
+  border-bottom: 2px solid var(--ink);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.tt-insight .hd.coral { background: var(--coral); }
+.tt-insight .hd.lime { background: var(--lime); }
+.tt-insight .hd.violet { background: var(--violet); color: #fff; }
+.tt-insight .hd.cyan { background: var(--cyan); }
+.tt-insight .bd {
+  padding: 0.95rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.tt-insight .title {
+  font-family: var(--f-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.tt-insight p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.tt-insight .meta {
+  font-family: var(--f-mono);
+  font-size: 0.72rem;
+  color: var(--ink);
+  padding-top: 0.5rem;
+  margin-top: auto;
+  border-top: 1px solid var(--rule);
+}
+
+/* Plain-English SHAP takeaway box (Explainability) */
+.tt-takeaway {
+  border: 2px solid var(--ink);
+  border-left: 10px solid var(--violet);
+  background: var(--paper-hi);
+  padding: 1rem 1.2rem;
+  margin: 0.8rem 0 1.2rem;
+}
+.tt-takeaway.attack { border-left-color: var(--coral); }
+.tt-takeaway.normal { border-left-color: var(--lime); }
+.tt-takeaway .hd {
+  font-family: var(--f-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin-bottom: 0.45rem;
+}
+.tt-takeaway .lead {
+  margin: 0 0 0.75rem;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.tt-takeaway ul {
+  margin: 0 !important;
+  padding-left: 1.15rem !important;
+}
+.tt-takeaway li {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  margin-bottom: 0.25rem;
+}
+.tt-takeaway li b { color: var(--ink); }
+.tt-takeaway li code { font-size: 0.82rem; color: var(--ink); }
+
 /* Panels used on Model Information */
 .tt-panel {
   display: grid;
@@ -944,6 +1040,7 @@ hr { border: 0 !important; border-top: 1.5px solid var(--ink) !important; opacit
 
 @media (max-width: 760px) {
   .tt-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .tt-insights { grid-template-columns: minmax(0, 1fr); }
   .tt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tt-tiles .span2 { grid-column: span 2; grid-row: auto; }
   [data-testid="stLayoutWrapper"]:has(> .st-key-topbar) { position: static; }

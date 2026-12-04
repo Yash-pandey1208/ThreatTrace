@@ -9,7 +9,7 @@ PREDICTION_COLUMNS = [
     "Threat Status",
     "Attack Type",
     "Attack Probability",
-    "Classification Confidence",
+    "Normal Traffic",
     "Predicted Class ID",
 ]
 
@@ -293,12 +293,14 @@ def render_results(models=None):
     if "Threat Status" in analysis_result.columns:
 
         suspicious = int((
-            analysis_result["Threat Status"]
+            ~analysis_result["Threat Status"]
             .astype(str)
-            .str.lower() != "benign"
+            .str.strip()
+            .str.lower()
+            .isin(["normal", "benign", "0"])
         ).sum())
 
-        benign = total_records - suspicious
+        normal = total_records - suspicious
 
         rate = suspicious / total_records * 100 if total_records else 0
 
@@ -307,10 +309,10 @@ def render_results(models=None):
             <div class="tt-grid" style="--cols: 5fr 3fr 4fr">
             {ui.tile("Suspicious Records", f"{suspicious:,}", tone="coral", size="xl", sub=f"{rate:.2f}% of all records")}
             {ui.tile("Total Records", f"{total_records:,}", tone="lav")}
-            {ui.tile("Benign Records", f"{benign:,}", tone="lime")}
+            {ui.tile("Normal Records", f"{normal:,}", tone="lime")}
             </div>
             <div class="tt-strip">
-            {ui.composition_bar([("Suspicious", suspicious, "coral"), ("Benign", benign, "lime")])}
+            {ui.composition_bar([("Suspicious", suspicious, "coral"), ("Normal", normal, "lime")])}
             </div>
             """
         )

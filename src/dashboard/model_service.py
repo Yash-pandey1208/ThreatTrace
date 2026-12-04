@@ -306,17 +306,19 @@ def analyze_dataframe(
     result["Threat Status"] = np.where(
         binary_ids == 1,
         "ATTACK",
-        "BENIGN"
+        "Normal"
     )
 
     result["Attack Type"] = [
-        label if binary_ids[i] == 1 else "BENIGN"
+        ("Normal" if str(label).strip().upper() == "BENIGN" else label)
+        if binary_ids[i] == 1
+        else "Normal"
         for i, label in enumerate(multiclass_labels)
     ]
 
     result["Attack Probability"] = binary_scores[:, 1]
 
-    result["Classification Confidence"] = np.max(
+    result["Normal Traffic"] = np.max(
         multiclass_scores,
         axis=1
     )
