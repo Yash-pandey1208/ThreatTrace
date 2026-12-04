@@ -13,6 +13,7 @@ from src.dashboard.theme import ui
 from src.dashboard.views import explanation, home, results
 
 
+TEST_API_KEY = "threattrace-test-api-key"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TEST_CSV = PROJECT_ROOT / "tests" / "data" / "test_network_traffic.csv"
 FEATURE_COLUMNS = json.loads(
@@ -71,11 +72,16 @@ def test_model_service_renames_benign_and_confidence():
         ],
     }
 
-    with patch("src.dashboard.model_service.requests.post", return_value=fake_response), patch(
+    with patch.object(model_service, "API_KEY", TEST_API_KEY), patch(
+        "src.dashboard.model_service.requests.post",
+        return_value=fake_response,
+    ) as mock_post, patch(
         "src.dashboard.model_service.decode_multiclass_labels",
         return_value=["BENIGN", "DDoS", "BENIGN"],
     ):
         result, _ = model_service.analyze_dataframe(input_df, models)
+
+    assert mock_post.call_args.kwargs["headers"] == {"X-API-Key": TEST_API_KEY}
 
     assert list(result["Threat Status"]) == ["Normal", "ATTACK", "ATTACK"]
     assert list(result["Attack Type"]) == ["Normal", "DDoS", "Normal"]

@@ -1,0 +1,6 @@
+# Local Development and Testing Dependencies
+-r requirements.txt
+-r requirements-api.txt
+
+pytest
+httpx

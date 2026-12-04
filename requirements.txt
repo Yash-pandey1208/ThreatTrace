@@ -1,47 +1,11 @@
-
-# ==========================================
-# ThreatTrace-129: ML/Data Requirements
-# ==========================================
-
-# 1. Data Manipulation and Numerical Computing
-pandas
-numpy
-
-# 2. Data Visualization and Exploratory Data Analysis (EDA)
-matplotlib
-seaborn
-
-# 3. Machine Learning and Data Preprocessing
-scikit-learn==1.9.1
-
-# 4. Attack Classification Model
-xgboost
-
-# 5. Model Explainability
-shap
-
-# 6. Model Saving and Loading
-joblib
-
-# 7. Configuration Management
-PyYAML
-
-# 8. Jupyter Notebook Development
-jupyter
-ipykernel
-
-# 9. Testing
-pytest
-
-# ==========================================
-# 10. Backend API Development
-# ==========================================
-fastapi
-uvicorn[standard]
-python-multipart
-pydantic
-python-dotenv
-# 11. Dashboard and API Communication
+# Streamlit Dashboard Runtime Dependencies (Streamlit Community Cloud)
 streamlit
 plotly
 requests
+pillow
+pandas
+numpy
+scikit-learn==1.9.1
+xgboost
+joblib
+shap

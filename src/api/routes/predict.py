@@ -1,16 +1,45 @@
 
 import itertools
+import os
+import secrets
 
 import numpy as np
 import pandas as pd
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import (
+    APIRouter,
+    UploadFile,
+    File,
+    HTTPException,
+    Header,
+    Depends,
+)
 
 router = APIRouter()
 
 BATCH_SIZE = 32
 
 
-@router.post("/predict")
+def verify_api_key(x_api_key: str | None = Header(default=None)):
+    """Authenticate prediction requests using an API key."""
+
+    expected_key = os.getenv("THREATTRACE_API_KEY")
+
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Prediction API authentication is not configured."
+        )
+
+    if not x_api_key or not secrets.compare_digest(
+        x_api_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key."
+        )
+
+
+@router.post("/predict", dependencies=[Depends(verify_api_key)])
 async def predict(file: UploadFile = File(...)):
 
     if not file.filename or not file.filename.lower().endswith(".csv"):
@@ -19,7 +48,6 @@ async def predict(file: UploadFile = File(...)):
             detail="Only CSV files are supported."
         )
 
-    # Load models once (cached by model_loader)
     from src.api.utils.model_loader import load_models
 
     try:
@@ -34,13 +62,11 @@ async def predict(file: UploadFile = File(...)):
     binary_model = models["binary_model"]
     multiclass_model = models["multiclass_model"]
 
-    # Initialize result collections
     binary_predictions = []
     multiclass_predictions = []
     multiclass_probabilities = []
     total_records = 0
 
-    # Read CSV incrementally instead of loading the entire file
     try:
         await file.seek(0)
 
@@ -63,7 +89,6 @@ async def predict(file: UploadFile = File(...)):
             detail="Unable to read the uploaded CSV file."
         )
 
-    # Validate required columns
     missing_features = [
         column for column in feature_columns
         if column not in first_chunk.columns
@@ -78,14 +103,12 @@ async def predict(file: UploadFile = File(...)):
             }
         )
 
-    # Process one batch at a time
     try:
         for chunk in itertools.chain([first_chunk], csv_reader):
 
             if chunk.empty:
                 continue
 
-            # Convert only the current batch to float32
             try:
                 X = chunk[feature_columns].apply(
                     pd.to_numeric,
@@ -98,21 +121,16 @@ async def predict(file: UploadFile = File(...)):
                     detail="All 65 features must contain numeric values."
                 )
 
-            # Reject NaN and infinity
             if not np.isfinite(X).all():
                 raise HTTPException(
                     status_code=400,
                     detail="Feature values cannot contain NaN or infinity."
                 )
 
-            # Binary prediction
             try:
                 binary_probs = binary_model.predict_proba(X)
-
-                # Multiclass prediction
                 multiclass_probs = multiclass_model.predict_proba(X)
 
-                # Derive predicted class from probabilities
                 predicted_indices = np.argmax(
                     multiclass_probs,
                     axis=1
@@ -132,20 +150,16 @@ async def predict(file: UploadFile = File(...)):
                     detail=f"Prediction failed: {str(error)}"
                 )
 
-            # Store this batch's results
             binary_predictions.extend(binary_probs.tolist())
-
             multiclass_predictions.extend(
                 predicted_classes.tolist()
             )
-
             multiclass_probabilities.extend(
                 multiclass_probs.tolist()
             )
 
             total_records += len(chunk)
 
-            # Release temporary batch arrays
             del X
             del binary_probs
             del multiclass_probs

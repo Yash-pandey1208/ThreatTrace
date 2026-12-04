@@ -21,29 +21,37 @@ MULTICLASS_DIR = PROJECT_ROOT / "models" / "xgboost"
 BINARY_DIR = PROJECT_ROOT / "models" / "XGBoost_Binary"
 
 
+def get_secret(name: str) -> str | None:
+    """Read a setting from environment variables or Streamlit Secrets."""
+
+    value = os.getenv(name)
+
+    if value:
+        return value.strip()
+
+    try:
+        import streamlit as st
+        value = st.secrets.get(name)
+    except Exception:
+        value = None
+
+    return str(value).strip() if value else None
+
+
 def get_api_base_url() -> str:
     """Get the API URL from environment variables or Streamlit Secrets."""
 
-    # First, check environment variables.
-    api_url = os.getenv("THREATTRACE_API_URL")
+    api_url = get_secret("THREATTRACE_API_URL")
 
-    # If unavailable, check Streamlit Cloud Secrets.
-    if not api_url:
-        try:
-            import streamlit as st
-            api_url = st.secrets.get("THREATTRACE_API_URL")
-        except Exception:
-            api_url = None
-
-    # Fall back to localhost for local development.
     if not api_url:
         api_url = "http://127.0.0.1:8000"
 
-    return api_url.strip().rstrip("/")
+    return api_url.rstrip("/")
 
 
 API_BASE_URL = get_api_base_url()
 PREDICT_URL = f"{API_BASE_URL}/predict"
+API_KEY = get_secret("THREATTRACE_API_KEY")
 
 
 class ModelLoadError(RuntimeError):
@@ -195,8 +203,13 @@ def analyze_dataframe(
         features
     )
 
-    # Send the original CSV to the backend.
     csv_bytes = data.to_csv(index=False).encode("utf-8")
+
+    if not API_KEY:
+        raise RuntimeError(
+            "THREATTRACE_API_KEY is not configured. "
+            "Set it in the backend environment and dashboard Secrets."
+        )
 
     try:
         response = requests.post(
@@ -208,11 +221,13 @@ def analyze_dataframe(
                     "text/csv"
                 )
             },
+            headers={
+                "X-API-Key": API_KEY
+            },
             timeout=180
         )
 
         response.raise_for_status()
-
         payload = response.json()
 
     except requests.exceptions.HTTPError as exc:
@@ -231,7 +246,7 @@ def analyze_dataframe(
     except requests.exceptions.ConnectionError as exc:
         raise ConnectionError(
             f"Cannot connect to ThreatTrace API at {API_BASE_URL}. "
-            "Start the FastAPI server before analyzing traffic."
+            "Check that the FastAPI server and tunnel are running."
         ) from exc
 
     except requests.exceptions.Timeout as exc:
@@ -249,7 +264,6 @@ def analyze_dataframe(
             f"Invalid API response: {exc}"
         ) from exc
 
-    # Extract API predictions.
     try:
         binary_scores = np.asarray(
             payload["binary_predictions"],
@@ -273,7 +287,6 @@ def analyze_dataframe(
             f"API returned an invalid prediction structure: {exc}"
         ) from exc
 
-    # Validate prediction dimensions.
     expected_records = len(data)
 
     if total_records != expected_records:
@@ -304,12 +317,10 @@ def analyze_dataframe(
     ):
         raise ValueError("API returned non-finite probabilities.")
 
-    # Decode multiclass class IDs.
     multiclass_labels = decode_multiclass_labels(
         multiclass_ids
     )
 
-    # Apply the binary model's configured decision threshold.
     threshold = float(
         models["binary"]["metadata"].get("threshold", 0.5)
     )
@@ -318,7 +329,6 @@ def analyze_dataframe(
         binary_scores[:, 1] >= threshold
     ).astype(int)
 
-    # Preserve the dashboard's existing output structure.
     result = data.copy()
 
     result["Threat Status"] = np.where(

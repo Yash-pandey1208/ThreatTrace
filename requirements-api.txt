@@ -1,7 +1,8 @@
-
+# FastAPI Backend Runtime Dependencies (Google Cloud Run)
 fastapi
 uvicorn
 python-multipart
+pydantic
 numpy
 pandas
 scikit-learn==1.9.1

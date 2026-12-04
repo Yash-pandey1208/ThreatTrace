@@ -1,0 +1,41 @@
+# Version control
+.git/
+.gitignore
+
+# Virtual environments & secrets
+.venv/
+.venv-1/
+.venv_compat/
+venv/
+.env
+.env.*
+
+# Python & test caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Notebooks (if created locally)
+notebooks/
+*.ipynb
+.ipynb_checkpoints/
+
+# Dashboard, explainability, tests, and datasets (not needed by FastAPI container)
+src/dashboard/
+src/explainability/
+tests/
+data/
+.streamlit/
+
+# Local binaries, deployment configs for other platforms, and dev-only files
+cloudflared.exe
+config.yaml
+index.py
+README.md
+requirements.txt
+requirements-dev.txt
+vercel.json
+Dockerfile
+.dockerignore
