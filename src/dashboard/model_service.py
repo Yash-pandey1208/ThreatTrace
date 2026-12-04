@@ -20,11 +20,29 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MULTICLASS_DIR = PROJECT_ROOT / "models" / "xgboost"
 BINARY_DIR = PROJECT_ROOT / "models" / "XGBoost_Binary"
 
-API_BASE_URL = os.getenv(
-    "THREATTRACE_API_URL",
-    "http://127.0.0.1:8000"
-).rstrip("/")
 
+def get_api_base_url() -> str:
+    """Get the API URL from environment variables or Streamlit Secrets."""
+
+    # First, check environment variables.
+    api_url = os.getenv("THREATTRACE_API_URL")
+
+    # If unavailable, check Streamlit Cloud Secrets.
+    if not api_url:
+        try:
+            import streamlit as st
+            api_url = st.secrets.get("THREATTRACE_API_URL")
+        except Exception:
+            api_url = None
+
+    # Fall back to localhost for local development.
+    if not api_url:
+        api_url = "http://127.0.0.1:8000"
+
+    return api_url.strip().rstrip("/")
+
+
+API_BASE_URL = get_api_base_url()
 PREDICT_URL = f"{API_BASE_URL}/predict"
 
 
