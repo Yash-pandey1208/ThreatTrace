@@ -325,43 +325,18 @@ def pipeline(steps: Sequence[tuple[str, str, str, str]]) -> None:
 # =====================================================================
 
 def render_footer(models: dict | None = None) -> None:
-    accuracy = None
-    classes = None
-    features = None
-
-    if models:
-        try:
-            accuracy = models["binary"]["metadata"].get("test_accuracy")
-            classes = models["multiclass"]["metadata"].get("number_of_classes")
-            features = len(models["binary"]["features"])
-        except (KeyError, TypeError, AttributeError):
-            pass
-
-    model_items = []
-
-    if accuracy is not None:
-        model_items.append(f"Binary accuracy {accuracy * 100:.2f}%")
-    if classes is not None:
-        model_items.append(f"{esc(classes)} traffic classes")
-    if features is not None:
-        model_items.append(f"{esc(features)} flow features")
-
-    if not model_items:
-        model_items.append("Models not loaded")
-
-    model_html = "".join(f"<li>{item}</li>" for item in model_items)
+    del models
 
     markup(
-        f"""
+        """
         <footer class="tt-footer">
         <div class="top">
         <p class="lead">Autonomous network intrusion forensics &amp; <b>real-time threat classification.</b></p>
         <div><div class="hd">System</div><ul><li>Network Intrusion Detection</li><li>Binary + multiclass analysis</li><li>CSV flow upload</li></ul></div>
         <div><div class="hd">Engine</div><ul><li>XGBoost</li><li>Explainable AI with SHAP</li><li>Streamlit dashboard</li></ul></div>
-        <div><div class="hd">Models</div><ul>{model_html}</ul></div>
         </div>
         <div class="word" aria-hidden="true">Threat<span>Trace</span></div>
-        <div class="base"><span>ThreatTrace-129</span><span>Academic project</span></div>
+        <div class="base"><span>ThreatTrace</span><span>Academic project</span></div>
         </footer>
         """
     )

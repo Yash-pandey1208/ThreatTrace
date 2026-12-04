@@ -702,6 +702,8 @@ footer:not(.tt-footer) { display: none !important; }
 .tt-signal li b { font-weight: 600; overflow-wrap: anywhere; }
 .tt-signal li code { font-size: 0.82rem; white-space: nowrap; background: transparent; color: var(--ink); }
 .tt-signal .none { padding: 0.9rem; color: var(--ink-2); font-size: 0.92rem; }
+.tt-signal.compact { height: auto; margin-top: 0.85rem; }
+.tt-signal .summary { padding: 0.7rem 0.9rem; border-top: 1px solid var(--rule); font-size: 0.9rem; color: var(--ink-2); line-height: 1.45; margin: 0; }
 
 /* Automated insights (Overview) */
 .tt-insights {
@@ -848,7 +850,7 @@ footer:not(.tt-footer) { display: none !important; }
   background-size: 28px 28px;
   pointer-events: none;
 }
-.tt-footer .top { position: relative; display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 2rem; }
+.tt-footer .top { position: relative; display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); gap: 2rem; }
 .tt-footer .lead { font-family: var(--f-display); font-weight: 700; font-size: clamp(1.2rem, 2vw, 1.6rem); letter-spacing: -0.03em; line-height: 1.15; max-width: 22rem; }
 .tt-footer .lead b { color: var(--lime); font-weight: 800; }
 .tt-footer .hd { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; color: var(--lime); margin: 0 0 0.7rem; }

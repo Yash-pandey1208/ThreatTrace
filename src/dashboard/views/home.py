@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 
 from src.dashboard.theme import tokens, ui
 
@@ -280,9 +281,45 @@ def _attack_probability_histogram(result):
     return tokens.style_figure(fig_hist, height=400)
 
 
-def _class_bars(result):
+_PALETTE = [
+    tokens.CORAL,
+    tokens.VIOLET,
+    tokens.CYAN,
+    tokens.COBALT,
+    tokens.LIME,
+]
+
+_RADAR_METRICS = [
+    ("Attack Probability", "Attack Probability"),
+    ("Normal Traffic", "Normal Traffic Certainty"),
+    ("Destination Port", "Destination Port"),
+    ("Flow Duration", "Flow Duration"),
+    ("Flow Packets/s", "Flow Packets/s"),
+]
+
+
+def _hex_to_rgba(hex_color: str, alpha: float) -> str:
+    code = hex_color.lstrip("#")
+    r, g, b = int(code[0:2], 16), int(code[2:4], 16), int(code[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha})"
+
+
+def _filter_attack_rows(result: pd.DataFrame) -> pd.DataFrame:
+    """Return only detected non-Normal/non-BENIGN attack rows."""
+
+    attack_mask = ~result["Attack Type"].fillna("Unknown").map(_is_normal_label)
+    if "Threat Status" in result.columns:
+        attack_mask = attack_mask & ~result["Threat Status"].fillna("Unknown").map(
+            _is_normal_label
+        )
+    return result.loc[attack_mask].copy()
+
+
+def _multiclass_count_bars(attack_df: pd.DataFrame):
+    """Build a horizontal bar chart of flow counts for each attack category."""
+
     attack_data = (
-        result["Attack Type"]
+        attack_df["Attack Type"]
         .fillna("Unknown")
         .astype(str)
         .value_counts()
@@ -291,12 +328,7 @@ def _class_bars(result):
 
     attack_data.columns = ["Attack Type", "Count"]
 
-    attack_data["Kind"] = [
-        "Normal" if _is_normal_label(label) else "Attack"
-        for label in attack_data["Attack Type"]
-    ]
-
-    # Largest class at the top of the horizontal chart.
+    # Largest attack category at the top of the horizontal chart.
     attack_data = attack_data.sort_values("Count", ascending=True)
 
     fig_bar = px.bar(
@@ -305,99 +337,197 @@ def _class_bars(result):
         y="Attack Type",
         orientation="h",
         title="Flow Count by Attack Type",
-        color="Kind",
-        color_discrete_map={
-            "Normal": tokens.LIME,
-            "Attack": tokens.VIOLET,
-        },
         text="Count",
     )
 
     fig_bar.update_traces(
-        marker=dict(line=dict(color=tokens.INK, width=2)),
+        marker=dict(color=tokens.VIOLET, line=dict(color=tokens.INK, width=2)),
         textposition="outside",
         cliponaxis=False,
         textfont=dict(family=tokens.FONT_MONO, size=11, color=tokens.INK),
     )
 
     fig_bar.update_layout(
-        showlegend=True,
-        legend=dict(
-            orientation="h",
-            y=1.02,
-            x=1,
-            xanchor="right",
-            yanchor="bottom",
-            title_text="",
-        ),
+        showlegend=False,
+        xaxis_title="Flow Count",
         yaxis_title=None,
         bargap=0.28,
     )
 
-    height = max(380, 40 * len(attack_data) + 150)
+    height = max(440, 40 * len(attack_data) + 150)
 
     return tokens.style_figure(fig_bar, height=height)
 
 
-def _confidence_by_class_bars(result):
-    conf_df = pd.DataFrame({
-        "Attack Type": result["Attack Type"].fillna("Unknown").astype(str),
-        "Normal Traffic": pd.to_numeric(result["Normal Traffic"], errors="coerce"),
-    }).dropna(subset=["Normal Traffic"])
+def _attack_signature_radar(attack_df: pd.DataFrame, full_df: pd.DataFrame | None = None):
+    """Build a multi-dimensional normalized (0-100) Scatterpolar radar chart."""
 
-    grouped = (
-        conf_df.groupby("Attack Type", as_index=False)["Normal Traffic"]
-        .mean()
-        .rename(columns={"Normal Traffic": "Average Normal Traffic"})
+    available_metrics = []
+    work = pd.DataFrame(
+        {"Attack Type": attack_df["Attack Type"].fillna("Unknown").astype(str)}
     )
 
-    grouped["Kind"] = [
-        "Normal" if _is_normal_label(label) else "Attack"
-        for label in grouped["Attack Type"]
-    ]
-    grouped["Label"] = grouped["Average Normal Traffic"].map(lambda v: f"{v:.3f}")
-    grouped = grouped.sort_values("Average Normal Traffic", ascending=True)
+    for col, label in _RADAR_METRICS:
+        if col in attack_df.columns:
+            series = pd.to_numeric(attack_df[col], errors="coerce")
+            if series.notna().any():
+                work[col] = series
+                available_metrics.append((col, label))
 
-    fig_conf = px.bar(
-        grouped,
-        x="Average Normal Traffic",
-        y="Attack Type",
-        orientation="h",
-        title="Average Normal Traffic Confidence by Attack Type",
-        color="Kind",
-        color_discrete_map={
-            "Normal": tokens.LIME,
-            "Attack": tokens.CYAN,
-        },
-        text="Label",
-    )
+    if not available_metrics:
+        return None
 
-    fig_conf.update_traces(
-        marker=dict(line=dict(color=tokens.INK, width=2)),
-        textposition="outside",
-        cliponaxis=False,
-        textfont=dict(family=tokens.FONT_MONO, size=11, color=tokens.INK),
-    )
+    metric_cols = [col for col, _ in available_metrics]
+    metric_labels = [label for _, label in available_metrics]
 
-    fig_conf.update_layout(
-        showlegend=True,
+    grouped = work.groupby("Attack Type", as_index=True)[metric_cols].mean()
+    attack_order = work["Attack Type"].value_counts().index.tolist()
+    grouped = grouped.loc[attack_order]
+
+    norm_df = pd.DataFrame(index=grouped.index, columns=metric_cols, dtype=float)
+
+    for col in metric_cols:
+        if col in ("Attack Probability", "Normal Traffic"):
+            norm_df[col] = (grouped[col].fillna(0.0) * 100.0).clip(0.0, 100.0)
+            continue
+
+        col_series = work[col].dropna()
+        col_min = float(col_series.min())
+        col_max = float(col_series.max())
+
+        if col_max <= col_min and full_df is not None and col in full_df.columns:
+            full_series = pd.to_numeric(full_df[col], errors="coerce").dropna()
+            if not full_series.empty:
+                col_min = float(full_series.min())
+                col_max = float(full_series.max())
+
+        if col_max > col_min:
+            norm_df[col] = (
+                (grouped[col].fillna(col_min) - col_min) / (col_max - col_min) * 100.0
+            ).clip(0.0, 100.0)
+        else:
+            norm_df[col] = grouped[col].fillna(0.0).map(lambda v: 50.0 if v > 0 else 0.0)
+
+    fig = go.Figure()
+
+    for idx, attack_name in enumerate(attack_order):
+        color = _PALETTE[idx % len(_PALETTE)]
+        r_vals = [float(norm_df.loc[attack_name, col]) for col in metric_cols]
+        raw_vals = [float(grouped.loc[attack_name, col]) for col in metric_cols]
+
+        r_closed = [*r_vals, r_vals[0]]
+        theta_closed = [*metric_labels, metric_labels[0]]
+        raw_closed = [*raw_vals, raw_vals[0]]
+
+        fig.add_trace(
+            go.Scatterpolar(
+                r=r_closed,
+                theta=theta_closed,
+                name=str(attack_name),
+                fill="toself",
+                fillcolor=_hex_to_rgba(color, 0.22),
+                line=dict(color=color, width=2.5),
+                marker=dict(
+                    size=6,
+                    color=color,
+                    line=dict(color=tokens.INK, width=1.5),
+                ),
+                customdata=raw_closed,
+                hovertemplate=(
+                    "<b>%{fullData.name}</b><br>"
+                    "%{theta}: %{r:.1f} / 100<br>"
+                    "Mean value: %{customdata:,.3f}<extra></extra>"
+                ),
+            )
+        )
+
+    fig.update_layout(
+        polar=dict(
+            bgcolor=tokens.PAPER_HI,
+            radialaxis=dict(
+                visible=True,
+                range=[0, 100],
+                tickfont=dict(family=tokens.FONT_MONO, size=10, color=tokens.INK_2),
+                gridcolor="rgba(22,19,63,0.16)",
+                linecolor=tokens.INK,
+                linewidth=1.5,
+            ),
+            angularaxis=dict(
+                tickfont=dict(family=tokens.FONT_MONO, size=11, color=tokens.INK),
+                gridcolor="rgba(22,19,63,0.16)",
+                linecolor=tokens.INK,
+                linewidth=2,
+            ),
+        ),
         legend=dict(
             orientation="h",
-            y=1.02,
-            x=1,
-            xanchor="right",
-            yanchor="bottom",
+            y=-0.12,
+            x=0.5,
+            xanchor="center",
             title_text="",
         ),
-        xaxis_title="Average Normal Traffic Confidence",
-        xaxis_range=[0, 1.15],
-        yaxis_title=None,
-        bargap=0.28,
     )
 
-    height = max(380, 40 * len(grouped) + 150)
+    return tokens.style_figure(fig, height=440, title="Attack Signature Radar")
 
-    return tokens.style_figure(fig_conf, height=height)
+
+def _build_radar_insight(attack_df: pd.DataFrame) -> dict[str, str]:
+    """Summarize peak packet rate and longest flow duration across attack types."""
+
+    attack_types = attack_df["Attack Type"].fillna("Unknown").astype(str)
+
+    top_packet_rate = "Unavailable"
+    if "Flow Packets/s" in attack_df.columns:
+        pkt_series = pd.to_numeric(attack_df["Flow Packets/s"], errors="coerce")
+        valid_pkt = pd.DataFrame(
+            {"Attack Type": attack_types, "val": pkt_series}
+        ).dropna(subset=["val"])
+        if not valid_pkt.empty:
+            means = valid_pkt.groupby("Attack Type")["val"].mean()
+            best_type = str(means.idxmax())
+            best_val = float(means.max())
+            top_packet_rate = f"{best_type} ({best_val:,.2f} pkts/s)"
+
+    longest_duration = "Unavailable"
+    if "Flow Duration" in attack_df.columns:
+        dur_series = pd.to_numeric(attack_df["Flow Duration"], errors="coerce")
+        valid_dur = pd.DataFrame(
+            {"Attack Type": attack_types, "val": dur_series}
+        ).dropna(subset=["val"])
+        if not valid_dur.empty:
+            means = valid_dur.groupby("Attack Type")["val"].mean()
+            best_type = str(means.idxmax())
+            best_val = float(means.max())
+            if best_val >= 1_000_000:
+                longest_duration = f"{best_type} ({best_val / 1_000_000:.2f} s)"
+            else:
+                longest_duration = f"{best_type} ({best_val:,.0f} µs)"
+
+    return {
+        "top_packet_rate": top_packet_rate,
+        "longest_duration": longest_duration,
+        "takeaway": (
+            "Distinct radar polygon shapes separate high-intensity volumetric floods "
+            "(DoS/DDoS) from longer-lived, lower-rate stealthy or brute-force probes."
+        ),
+    }
+
+
+def _render_radar_insight(attack_df: pd.DataFrame) -> None:
+    insight = _build_radar_insight(attack_df)
+
+    ui.markup(
+        f"""
+        <div class="tt-signal down compact" role="region" aria-label="Behavioral Footprint Insight">
+        <div class="hd"><span>Behavioral Footprint Insight</span><span aria-hidden="true">◆</span></div>
+        <ul>
+        <li><b>Highest Packet Rate (Flow Packets/s)</b><code>{ui.esc(insight['top_packet_rate'])}</code></li>
+        <li><b>Longest Flow Duration</b><code>{ui.esc(insight['longest_duration'])}</code></li>
+        </ul>
+        <p class="summary">{ui.esc(insight['takeaway'])}</p>
+        </div>
+        """
+    )
 
 
 def render_home(models=None, result=None):
@@ -505,24 +635,34 @@ def render_home(models=None, result=None):
     # Multiclass Analysis
     # -------------------------------------------------
 
-    ui.section_head("D", "Multiclass Analysis", "Attack Type Breakdown")
+    ui.section_head("D", "Multiclass Analysis", "Detected Attacks Only")
 
-    mc_col1, mc_col2 = st.columns(2, gap="large")
+    attack_df = _filter_attack_rows(result)
 
-    with mc_col1:
-        st.plotly_chart(
-            _class_bars(result),
-            **ui.stretch(),
+    if attack_df.empty:
+        st.info(
+            "0 attacks were detected in the analyzed traffic — "
+            "Multiclass attack count and behavioral radar charts are hidden."
         )
+    else:
+        mc_col1, mc_col2 = st.columns(2, gap="large")
 
-    with mc_col2:
-        if "Normal Traffic" in result.columns:
+        with mc_col1:
             st.plotly_chart(
-                _confidence_by_class_bars(result),
+                _multiclass_count_bars(attack_df),
                 **ui.stretch(),
             )
-        else:
-            st.info("Normal Traffic confidence values are not available for chart display.")
+
+        with mc_col2:
+            radar_fig = _attack_signature_radar(attack_df, full_df=result)
+            if radar_fig is not None:
+                st.plotly_chart(
+                    radar_fig,
+                    **ui.stretch(),
+                )
+                _render_radar_insight(attack_df)
+            else:
+                st.info("Numeric flow metrics are not available for the attack signature radar.")
 
     # -------------------------------------------------
     # Preview records sorted by Attack Probability descending

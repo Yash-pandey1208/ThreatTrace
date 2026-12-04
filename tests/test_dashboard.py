@@ -100,11 +100,43 @@ def test_home_charts_and_insights():
     hist = home._attack_probability_histogram(df)
     assert len(hist.data) >= 1
 
-    count_bar = home._class_bars(df)
-    assert count_bar.data[0].orientation == "h"
+    attack_df = home._filter_attack_rows(df)
+    assert len(attack_df) == 3
+    assert "Normal" not in set(attack_df["Attack Type"])
 
-    conf_bar = home._confidence_by_class_bars(df)
-    assert conf_bar.layout.xaxis.title.text == "Average Normal Traffic Confidence"
+    count_bar = home._multiclass_count_bars(attack_df)
+    assert count_bar.data[0].type == "bar"
+    assert count_bar.data[0].orientation == "h"
+    assert list(count_bar.data[0].y) == ["PortScan", "DDoS"]
+    assert list(count_bar.data[0].x) == [1, 2]
+    assert "Normal" not in set(count_bar.data[0].y)
+
+    radar = home._attack_signature_radar(attack_df, full_df=df)
+    assert radar is not None
+    assert len(radar.data) == 2
+    for trace in radar.data:
+        assert trace.type == "scatterpolar"
+        assert trace.fill == "toself"
+        assert trace.r[0] == trace.r[-1]
+        assert trace.theta[0] == trace.theta[-1]
+        assert all(0.0 <= val <= 100.0 for val in trace.r)
+
+    # Radar gracefully handles a subset of columns
+    minimal_attack_df = attack_df[["Threat Status", "Attack Type", "Attack Probability"]].copy()
+    minimal_radar = home._attack_signature_radar(minimal_attack_df)
+    assert minimal_radar is not None
+    assert len(minimal_radar.data[0].theta) == 2  # 1 metric + closing point
+
+    insight = home._build_radar_insight(attack_df)
+    expected_pkt_top = (
+        attack_df.groupby("Attack Type")["Flow Packets/s"].mean().idxmax()
+    )
+    expected_dur_top = (
+        attack_df.groupby("Attack Type")["Flow Duration"].mean().idxmax()
+    )
+    assert expected_pkt_top in insight["top_packet_rate"]
+    assert expected_dur_top in insight["longest_duration"]
+    assert "DoS/DDoS" in insight["takeaway"]
 
 
 def test_apptest_topbar_overview_and_explainability():
@@ -118,13 +150,18 @@ def test_apptest_topbar_overview_and_explainability():
     )
     assert "ThreatTrace" in non_style_markdown
     assert '<span class="tag">129</span>' not in non_style_markdown
+    assert "ThreatTrace-129" not in non_style_markdown
+    assert '<div class="hd">Models</div>' not in non_style_markdown
+    assert '<div class="hd">System</div>' in non_style_markdown
+    assert '<div class="hd">Engine</div>' in non_style_markdown
     assert "tt-status" not in non_style_markdown
     assert "tt-chip" not in non_style_markdown
+    assert "tt-facts" not in non_style_markdown
+    assert "engineered network traffic features required by the trained models" not in non_style_markdown
     assert list(at.radio[0].options) == [
         "Analyze Traffic",
         "Overview",
         "Explainability",
-        "Model Information",
     ]
 
     # Populate analysis_result and test Overview
@@ -137,6 +174,7 @@ def test_apptest_topbar_overview_and_explainability():
     assert "Automated Insights" in overview_md
     assert "Binary Analysis" in overview_md
     assert "Multiclass Analysis" in overview_md
+    assert "Behavioral Footprint Insight" in overview_md
 
     # Preview table should be sorted by Attack Probability descending (0.99 first)
     assert len(at.dataframe) >= 1
@@ -173,6 +211,11 @@ def test_apptest_topbar_overview_and_explainability():
     at.run()
     assert not at.exception
     assert len(at.toggle) == 0
+
+    # Test Overview when NO attacks exist -> Multiclass shows info message
+    at.radio[0].set_value("Overview").run()
+    assert not at.exception
+    assert any("0 attacks were detected" in el.value for el in at.info)
 
 
 def test_takeaway_box_formatting():

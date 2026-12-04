@@ -49,23 +49,10 @@ def _model_facts(models):
 
 
 def _render_hero_text(models):
-    accuracy, classes, features = _model_facts(models)
-
-    feature_text = features if features else "65"
-
-    facts = ""
-
-    if accuracy is not None and classes is not None and features:
-        facts = f"""
-        <dl class="tt-facts">
-        <div><dt>Binary test accuracy</dt><dd>{accuracy * 100:.2f}<span class="u">%</span></dd></div>
-        <div><dt>Traffic classes</dt><dd>{ui.esc(classes)}</dd></div>
-        <div><dt>Flow features</dt><dd>{ui.esc(features)}</dd></div>
-        </dl>
-        """
+    del models
 
     ui.markup(
-        f"""
+        """
         <section class="tt-hero">
         <div class="tt-eyebrow"><i></i>Network traffic analysis</div>
         <h1>
@@ -73,8 +60,6 @@ def _render_hero_text(models):
         <span class="ln in">every <em>flow.</em></span>
         <span class="ln">Name the <mark>threat.</mark></span>
         </h1>
-        <p class="sub">Upload a CSV file containing the {ui.esc(feature_text)} engineered network traffic features required by the trained models.</p>
-        {facts}
         </section>
         """
     )

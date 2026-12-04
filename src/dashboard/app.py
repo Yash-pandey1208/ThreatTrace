@@ -26,7 +26,6 @@ from src.dashboard.theme import FAVICON_PATH, inject_theme, ui
 from src.dashboard.views.home import render_home
 from src.dashboard.views.results import render_results
 from src.dashboard.views.explanation import render_explanation
-from src.dashboard.views.model_info import render_model_info
 
 
 # =====================================================
@@ -118,7 +117,6 @@ PAGES = [
     "Analyze Traffic",
     "Overview",
     "Explainability",
-    "Model Information"
 ]
 
 page = ui.render_topbar(models, PAGES)
@@ -154,10 +152,6 @@ elif page == "Explainability":
         models=models,
         result=result
     )
-
-elif page == "Model Information":
-
-    render_model_info(models)
 
 
 # =====================================================
